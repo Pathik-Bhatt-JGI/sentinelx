@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SentinelX — Live SOC Console</title>
+<style>
+  :root {
+    --bg-void: #0a0d13;
+    --bg-panel: #12161f;
+    --bg-panel-raised: #181d29;
+    --border-hairline: #232a3a;
+    --border-hairline-bright: #323b52;
+    --text-primary: #e7eaf2;
+    --text-secondary: #8891a6;
+    --text-tertiary: #5b6379;
+    --accent-cyan: #4fd1ff;
+    --accent-cyan-dim: #1c4d63;
+    --sev-critical: #ff4d5e; --sev-critical-dim: #3a1620;
+    --sev-high: #ff9f43; --sev-high-dim: #3a2712;
+    --sev-medium: #e8c34b; --sev-medium-dim: #3a3312;
+    --sev-low: #5fd090; --sev-low-dim: #123a26;
+    --sev-info: #6b7387; --sev-info-dim: #1e222d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg-void); color: var(--text-primary);
+    font-family: 'Inter', -apple-system, sans-serif; }
+  #root { height: 100vh; display: flex; flex-direction: column; }
+  code { font-family: 'JetBrains Mono', monospace; background: var(--bg-panel-raised); padding: 1px 5px; border-radius: 3px; }
+  button { cursor: pointer; border: none; font-family: inherit; }
+  input, select { font-family: inherit; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--bg-void); }
+  ::-webkit-scrollbar-thumb { background: var(--border-hairline-bright); border-radius: 6px; }
+
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px;
+    border-bottom: 1px solid var(--border-hairline); background: var(--bg-panel); flex-shrink: 0; flex-wrap: wrap; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-cyan); box-shadow: 0 0 8px var(--accent-cyan); }
+  .brand h1 { font-size: 18px; font-weight: 700; margin: 0; letter-spacing: -0.3px; }
+  .tag { font-size: 11px; font-family: 'JetBrains Mono', monospace; padding: 2px 8px; border-radius: 4px;
+    background: var(--bg-panel-raised); color: var(--text-tertiary); text-transform: uppercase; }
+  .nav-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { font-size: 11px; font-weight: 500; padding: 7px 12px; border-radius: 6px; font-family: 'JetBrains Mono', monospace;
+    text-transform: uppercase; letter-spacing: 0.3px; background: var(--bg-panel-raised); color: var(--text-secondary); }
+  .btn.primary { background: var(--accent-cyan-dim); color: var(--accent-cyan); }
+  .btn.active { background: var(--accent-cyan); color: var(--bg-void); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn:hover:not(:disabled) { filter: brightness(1.15); }
+
+  .body { flex: 1; display: flex; overflow: hidden; }
+  .sidebar { width: 300px; flex-shrink: 0; border-right: 1px solid var(--border-hairline); background: var(--bg-panel);
+    display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar-head { padding: 12px 16px; border-bottom: 1px solid var(--border-hairline); display: flex;
+    justify-content: space-between; align-items: center; flex-shrink: 0; }
+  .sidebar-head span.label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); }
+  .sidebar-head span.count { font-size: 11px; font-family: 'JetBrains Mono', monospace; padding: 2px 6px; border-radius: 4px;
+    background: var(--bg-panel-raised); color: var(--text-tertiary); }
+  .queue { flex: 1; overflow-y: auto; }
+  .queue-empty { padding: 24px 16px; font-size: 13px; color: var(--text-tertiary); line-height: 1.6; }
+  .queue-item { width: 100%; text-align: left; display: block; padding: 12px 16px; border-bottom: 1px solid var(--border-hairline);
+    background: transparent; border-left: 2px solid transparent; }
+  .queue-item.selected { background: var(--bg-panel-raised); border-left: 2px solid var(--accent-cyan); }
+  .queue-item .row1 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .queue-item .title { font-size: 13px; font-weight: 500; color: var(--text-primary); margin-bottom: 6px; line-height: 1.4; }
+  .queue-item .meta { font-size: 11px; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace; }
+
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 10px;
+    font-weight: 600; font-family: 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: 0.3px; }
+
+  .main { flex: 1; overflow-y: auto; padding: 20px; }
+  .panel { background: var(--bg-panel); border: 1px solid var(--border-hairline); border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  .panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border-hairline); font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center; }
+  .panel-body { padding: 16px; }
+
+  .heatmap-cell { border-radius: 6px; padding: 10px 4px; text-align: center; }
+  .heatmap-cell .n { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; }
+  .heatmap-cell .l { font-size: 9px; margin-top: 4px; line-height: 1.2; }
+
+  .field label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-tertiary); margin-bottom: 4px; }
+  .field input, .field select { width: 100%; padding: 7px 10px; border-radius: 6px; font-size: 13px;
+    background: var(--bg-panel-raised); border: 1px solid var(--border-hairline-bright); color: var(--text-primary); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .step-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+    border-radius: 50%; background: var(--accent-cyan-dim); color: var(--accent-cyan); font-size: 11px; font-weight: 700;
+    font-family: 'JetBrains Mono', monospace; flex-shrink: 0; margin-right: 8px; }
+
+  #graph-svg { width: 100%; height: 260px; display: block; }
+  .latest-edge { filter: drop-shadow(0 0 4px currentColor); }
+
+  @media (max-width: 900px) {
+    .body { flex-direction: column; }
+    .sidebar { width: 100%; max-height: 200px; }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+/* =========================================================================
+   DETECTION ENGINE — this is a genuine port of the same rule-matching
+   logic used in the downloadable Python backend, not a simulation of it.
+   Every function below (matchField, evaluateSelection, ruleMatches,
+   runDetection) does real field comparisons against whatever event you
+   feed it. Nothing here special-cases the two bundled scenarios.
+   ========================================================================= */
+
+const RULES = [
+  {
+    id: "r1", title: "Suspicious Encoded PowerShell Command", level: "high",
+    tactic: "execution", technique: "T1059.001", category: "process_creation",
+    selection: { "process_name|endswith": "powershell.exe",
+      "command_line|contains": ["-enc", "-EncodedCommand", "-e "] },
+  },
+  {
+    id: "r2", title: "Potential Credential Dumping via comsvcs.dll MiniDump", level: "critical",
+    tactic: "credential_access", technique: "T1003.001", category: "process_creation",
+    selection: { "process_name|endswith": "rundll32.exe", "command_line|contains": "comsvcs.dll" },
+  },
+  {
+    id: "r3", title: "Lateral Movement via PsExec-style Remote Execution", level: "high",
+    tactic: "lateral_movement", technique: "T1021.002", category: "process_creation",
+    selection: { "process_name|contains": ["psexec.exe", "PSEXESVC.exe"] },
+  },
+  {
+    id: "r4", title: "Persistence via Suspicious Scheduled Task Creation", level: "high",
+    tactic: "persistence", technique: "T1053.005", category: "process_creation",
+    selection: { "process_name|endswith": "schtasks.exe", "command_line|contains": "/create" },
+  },
+  {
+    id: "r5", title: "Suspicious Outbound Connection on Non-Standard Port", level: "high",
+    tactic: "exfiltration", technique: "T1041", category: "network_connection",
+    selection: { "dst_port": [4444, 1337, 8443] },
+  },
+];
+
+const TACTIC_LABEL = {
+  initial_access: "Initial access", execution: "Execution", persistence: "Persistence",
+  privilege_escalation: "Priv. escalation", defense_evasion: "Defense evasion",
+  credential_access: "Credential access", discovery: "Discovery", lateral_movement: "Lateral movement",
+  collection: "Collection", exfiltration: "Exfiltration", command_and_control: "Command & control", impact: "Impact",
+};
+const TACTIC_ORDER = Object.keys(TACTIC_LABEL);
+
+const SEV_STYLE = {
+  critical: { fg: "var(--sev-critical)", bg: "var(--sev-critical-dim)", label: "Critical" },
+  high: { fg: "var(--sev-high)", bg: "var(--sev-high-dim)", label: "High" },
+  medium: { fg: "var(--sev-medium)", bg: "var(--sev-medium-dim)", label: "Medium" },
+  low: { fg: "var(--sev-low)", bg: "var(--sev-low-dim)", label: "Low" },
+  informational: { fg: "var(--sev-info)", bg: "var(--sev-info-dim)", label: "Info" },
+};
+const SEV_WEIGHT = { informational: 0.1, low: 0.3, medium: 0.5, high: 0.8, critical: 1.0 };
+const ASSET_CRITICALITY = { "DC01": 1.0, "FIN-SVR01": 0.9, "WEB01": 0.7 };
+
+function normalizeEvent(raw) {
+  if (raw.source_type === "network_zeek") {
+    return {
+      timestamp: raw.ts, host: raw.orig_host || null, user: null,
+      process_name: null, parent_process_name: null, command_line: null,
+      dst_ip: raw["id.resp_h"] || null, dst_port: raw["id.resp_p"] ?? null,
+    };
+  }
+  return {
+    timestamp: raw.UtcTime, host: raw.Computer || null, user: raw.User || null,
+    process_name: raw.Image || null, parent_process_name: raw.ParentImage || null,
+    command_line: raw.CommandLine || null, dst_ip: null, dst_port: null,
+  };
+}
+
+function matchField(eventValue, expected, modifier) {
+  if (eventValue === null || eventValue === undefined) return false;
+  const ev = String(eventValue).toLowerCase();
+  const one = (exp) => {
+    const es = String(exp).toLowerCase();
+    if (modifier === "contains") return ev.includes(es);
+    if (modifier === "startswith") return ev.startsWith(es);
+    if (modifier === "endswith") return ev.endsWith(es);
+    return ev === es;
+  };
+  return Array.isArray(expected) ? expected.some(one) : one(expected);
+}
+
+function ruleMatches(rule, event) {
+  for (const rawKey in rule.selection) {
+    const [field, modifier] = rawKey.includes("|") ? rawKey.split("|") : [rawKey, null];
+    if (!matchField(event[field], rule.selection[rawKey], modifier)) return false;
+  }
+  return true;
+}
+
+function runDetection(events) {
+  const alerts = [];
+  for (const event of events) {
+    for (const rule of RULES) {
+      if (rule.category === "process_creation" && !event.process_name) continue;
+      if (rule.category === "network_connection" && !event.dst_ip) continue;
+      if (ruleMatches(rule, event)) {
+        alerts.push({
+          alertId: "a" + Math.random().toString(36).slice(2, 10),
+          ruleTitle: rule.title, severity: rule.level, technique: rule.technique,
+          tactic: rule.tactic, event,
+        });
+      }
+    }
+  }
+  return alerts;
+}
+
+function correlate(alerts) {
+  const TIME_WINDOW_MS = 30 * 60 * 1000;
+  const parent = alerts.map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const union = (i, j) => { const ri = find(i), rj = find(j); if (ri !== rj) parent[ri] = rj; };
+
+  for (let i = 0; i < alerts.length; i++) {
+    for (let j = i + 1; j < alerts.length; j++) {
+      const ea = alerts[i].event, eb = alerts[j].event;
+      const sameHost = ea.host && ea.host === eb.host;
+      const sameUser = ea.user && ea.user === eb.user;
+      const withinWindow = Math.abs(new Date(ea.timestamp) - new Date(eb.timestamp)) <= TIME_WINDOW_MS;
+      if (withinWindow && (sameHost || sameUser)) union(i, j);
+    }
+  }
+
+  const clusters = {};
+  alerts.forEach((a, i) => { const r = find(i); (clusters[r] = clusters[r] || []).push(a); });
+
+  const incidents = Object.values(clusters).map((clusterAlerts) => {
+    clusterAlerts.sort((a, b) => new Date(a.event.timestamp) - new Date(b.event.timestamp));
+    const hosts = [...new Set(clusterAlerts.map(a => a.event.host).filter(Boolean))];
+    const users = [...new Set(clusterAlerts.map(a => a.event.user).filter(Boolean))];
+    const techniques = [...new Set(clusterAlerts.map(a => a.technique))];
+    return {
+      incidentId: "inc" + Math.random().toString(36).slice(2, 10),
+      title: `Incident: ${clusterAlerts[0].ruleTitle} chain (${hosts.join(", ") || "unknown host"})`,
+      alerts: clusterAlerts, hosts, users, techniques,
+      priorityScore: scoreIncident(clusterAlerts, hosts),
+      aiNarrative: null,
+    };
+  });
+
+  incidents.sort((a, b) => b.alerts.length - a.alerts.length);
+  return incidents;
+}
+
+function scoreIncident(alerts, hosts) {
+  if (!alerts.length) return 0;
+  const maxSeverity = Math.max(...alerts.map(a => SEV_WEIGHT[a.severity]));
+  const maxCriticality = hosts.length ? Math.max(...hosts.map(h => ASSET_CRITICALITY[h] ?? 0.4)) : 0.4;
+  const chainMultiplier = Math.min(1.0 + 0.15 * (alerts.length - 1), 2.0);
+  return Math.round(Math.min(maxSeverity * maxCriticality * chainMultiplier * 50, 100) * 10) / 10;
+}
+
+/* ========================================================================= */
+
+const SCENARIO_1 = [
+  { UtcTime: "2026-07-04T09:00:12", Computer: "WKS-07", User: "CORP\\jdoe",
+    Image: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ParentImage: "C:\\Windows\\explorer.exe",
+    CommandLine: "powershell.exe -nop -w hidden -EncodedCommand SQBFAFgA" },
+  { UtcTime: "2026-07-04T09:01:47", Computer: "WKS-07", User: "CORP\\jdoe",
+    Image: "C:\\Windows\\System32\\rundll32.exe", ParentImage: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    CommandLine: "rundll32.exe C:\\windows\\system32\\comsvcs.dll, MiniDump 624 C:\\Windows\\Temp\\lsass.dmp full" },
+  { UtcTime: "2026-07-04T09:14:33", Computer: "FIN-SVR01", User: "CORP\\jdoe",
+    Image: "C:\\Windows\\PSEXESVC.exe", ParentImage: "C:\\Windows\\System32\\services.exe", CommandLine: "PSEXESVC.exe" },
+  { UtcTime: "2026-07-04T08:45:00", Computer: "WKS-12", User: "CORP\\asmith",
+    Image: "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE", ParentImage: "C:\\Windows\\explorer.exe",
+    CommandLine: "\"WINWORD.EXE\" /n \"Q3_Report.docx\"" },
+];
+
+const SCENARIO_2 = [
+  { UtcTime: "2026-07-05T14:02:00", Computer: "WKS-19", User: "CORP\\rpatel",
+    Image: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ParentImage: "WINWORD.EXE",
+    CommandLine: "powershell.exe -nop -w hidden -EncodedCommand SQBFAFgA" },
+  { UtcTime: "2026-07-05T14:03:15", Computer: "WKS-19", User: "CORP\\rpatel",
+    Image: "C:\\Windows\\System32\\schtasks.exe", ParentImage: "powershell.exe",
+    CommandLine: "schtasks.exe /create /tn \"WindowsUpdateCheck\" /tr \"powershell.exe -enc SQBFAFgA\" /sc onlogon /ru SYSTEM" },
+  { source_type: "network_zeek", ts: "2026-07-05T14:05:41", orig_host: "WKS-19", "id.resp_h": "185.220.101.47", "id.resp_p": 4444 },
+  { UtcTime: "2026-07-05T13:40:00", Computer: "WKS-22", User: "CORP\\lchen",
+    Image: "C:\\Windows\\System32\\calc.exe", ParentImage: "C:\\Windows\\explorer.exe", CommandLine: "calc.exe" },
+];
+
+/* ========================================================================= */
+
+const state = { incidents: [], selectedId: null, view: "tester", graphStep: 0, graphPlaying: false, ingesting: false };
+
+function ingest(rawEvents) {
+  const events = rawEvents.map(normalizeEvent);
+  const alerts = runDetection(events);
+  const newIncidents = correlate(alerts);
+  state.incidents = [...newIncidents, ...state.incidents];
+  return { alertCount: alerts.length, incident: newIncidents[0] || null };
+}
+
+function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+function fmtTime(iso) { return (iso || "").replace("T", " "); }
+
+function severityBadge(sev) {
+  const s = SEV_STYLE[sev] || SEV_STYLE.informational;
+  return `<span class="badge" style="color:${s.fg};background:${s.bg}">${s.label}</span>`;
+}
+
+/* ---------- render: queue ---------- */
+function renderQueue() {
+  const el = document.getElementById("queue");
+  if (!state.incidents.length) {
+    el.innerHTML = `<div class="queue-empty">No incidents yet. Run a detection test or load a scenario to populate this queue.</div>`;
+    return;
+  }
+  el.innerHTML = state.incidents.map(inc => `
+    <button class="queue-item ${inc.incidentId === state.selectedId ? 'selected' : ''}" onclick="selectIncident('${inc.incidentId}')">
+      <div class="row1">${severityBadge(inc.priorityScore >= 80 ? 'critical' : inc.priorityScore >= 60 ? 'high' : inc.priorityScore >= 35 ? 'medium' : 'low')}
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-tertiary)">${inc.priorityScore}</span></div>
+      <div class="title">${esc(inc.title)}</div>
+      <div class="meta">${inc.alerts.length} step${inc.alerts.length !== 1 ? 's' : ''} · ${esc(inc.hosts.join(', '))}</div>
+    </button>`).join("");
+  document.getElementById("queue-count").textContent = state.incidents.length;
+}
+
+/* ---------- render: heatmap ---------- */
+function renderHeatmap() {
+  const counts = {};
+  state.incidents.forEach(inc => inc.techniques.forEach(t => {
+    const rule = RULES.find(r => r.technique === t);
+    if (rule) counts[rule.tactic] = (counts[rule.tactic] || 0) + 1;
+  }));
+  const max = Math.max(1, ...Object.values(counts));
+  document.getElementById("heatmap").innerHTML = TACTIC_ORDER.map(t => {
+    const c = counts[t] || 0;
+    const intensity = c / max;
+    const bg = c === 0 ? "var(--bg-panel-raised)" : `rgba(79,209,255,${0.2 + intensity * 0.6})`;
+    const textColor = c === 0 ? "var(--text-tertiary)" : "var(--bg-void)";
+    return `<div class="heatmap-cell" style="background:${bg}" title="${TACTIC_LABEL[t]}: ${c}">
+      <div class="n" style="color:${textColor}">${c}</div><div class="l" style="color:${textColor}">${TACTIC_LABEL[t]}</div></div>`;
+  }).join("");
+}
+
+/* ---------- render: main area ---------- */
+function renderMain() {
+  const el = document.getElementById("main");
+  if (state.view === "tester") { el.innerHTML = testerHTML(); wireTester(); return; }
+
+  const inc = state.incidents.find(i => i.incidentId === state.selectedId);
+  if (!inc) { el.innerHTML = onboardingHTML(); return; }
+
+  if (state.view === "graph") { el.innerHTML = graphViewHTML(inc); wireGraph(inc); return; }
+  if (state.view === "narrative") { el.innerHTML = narrativeViewHTML(inc); return; }
+}
+
+function onboardingHTML() {
+  return `
+  <div style="max-width:480px;margin:60px auto 0;">
+    <div class="panel"><div class="panel-body">
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-secondary);margin-bottom:12px">How this works</div>
+      <div style="font-size:13px;line-height:1.8;color:var(--text-primary)">
+        <div><span class="step-badge">1</span>Go to <b>Test your own log</b> and type a command line yourself.</div>
+        <div><span class="step-badge">2</span>Or click a scenario button above to load a full attack chain.</div>
+        <div><span class="step-badge">3</span>Click any incident on the left to see its attack graph and AI narrative.</div>
+      </div>
+    </div></div>
+    <p style="text-align:center;font-size:12px;color:var(--text-tertiary)">Nothing is pre-loaded — pick something above to populate the queue.</p>
+  </div>`;
+}
+
+function testerHTML() {
+  return `
+  <div style="max-width:640px;margin:0 auto;">
+    <div class="panel"><div class="panel-body">
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-secondary);margin-bottom:6px">Test your own log — 3 steps</div>
+      <div style="font-size:13px;line-height:2;color:var(--text-primary);margin-bottom:16px">
+        <div><span class="step-badge">1</span>Click a preset below (or edit the fields yourself)</div>
+        <div><span class="step-badge">2</span>Click <b>Run detection test</b></div>
+        <div><span class="step-badge">3</span>Read the result — a real rule either matched or it didn't</div>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
+        <button class="btn" onclick="applyPreset('benign')">Benign: notepad.exe</button>
+        <button class="btn" onclick="applyPreset('psenc')">Malicious: encoded PowerShell</button>
+        <button class="btn" onclick="applyPreset('lsass')">Malicious: LSASS dump</button>
+      </div>
+
+      <div class="grid2" style="margin-bottom:12px">
+        <div class="field"><label>Host</label><input id="f-host" value="TEST-HOST"></div>
+        <div class="field"><label>User</label><input id="f-user" value="CORP\\testuser"></div>
+        <div class="field"><label>Process name</label><input id="f-proc" value="powershell.exe"></div>
+        <div class="field"><label>Parent process</label><input id="f-parent" value="explorer.exe"></div>
+      </div>
+      <div class="field" style="margin-bottom:14px"><label>Command line</label>
+        <input id="f-cmd" value="powershell.exe -nop -w hidden -EncodedCommand SQBFAFgA"></div>
+
+      <button class="btn primary" id="run-test-btn" onclick="runLiveTest()">Run detection test</button>
+    </div></div>
+    <div id="test-result"></div>
+  </div>`;
+}
+
+function applyPreset(kind) {
+  const presets = {
+    benign: { proc: "notepad.exe", cmd: "notepad.exe C:\\hello.txt", parent: "explorer.exe" },
+    psenc: { proc: "powershell.exe", cmd: "powershell.exe -nop -w hidden -EncodedCommand SQBFAFgA", parent: "WINWORD.EXE" },
+    lsass: { proc: "rundll32.exe", cmd: "rundll32.exe comsvcs.dll, MiniDump 624 out.dmp full", parent: "cmd.exe" },
+  };
+  const p = presets[kind];
+  document.getElementById("f-proc").value = p.proc;
+  document.getElementById("f-cmd").value = p.cmd;
+  document.getElementById("f-parent").value = p.parent;
+}
+
+function wireTester() {}
+
+function runLiveTest() {
+  const raw = {
+    UtcTime: new Date().toISOString().split(".")[0],
+    Computer: document.getElementById("f-host").value,
+    User: document.getElementById("f-user").value,
+    Image: "C:\\Windows\\System32\\" + document.getElementById("f-proc").value,
+    ParentImage: "C:\\Windows\\System32\\" + document.getElementById("f-parent").value,
+    CommandLine: document.getElementById("f-cmd").value,
+  };
+  const { alertCount, incident } = ingest([raw]);
+  renderQueue(); renderHeatmap();
+
+  const resultEl = document.getElementById("test-result");
+  if (alertCount === 0 || !incident) {
+    resultEl.innerHTML = `<div class="panel"><div class="panel-body" style="display:flex;gap:12px;align-items:flex-start">
+      ${severityBadge('informational')}
+      <p style="font-size:13px;line-height:1.6;margin:0;color:var(--text-primary)">No rule in the current ruleset matched this input.
+      That's a real negative, not a placeholder — try a malicious preset above, or add <code>-enc</code> or <code>comsvcs.dll</code> to the command line.</p>
+    </div></div>`;
+  } else {
+    resultEl.innerHTML = `<div class="panel"><div class="panel-body">
+      ${incident.alerts.map(a => `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:10px">
+        ${severityBadge(a.severity)}
+        <div><div style="font-size:13px;font-weight:500">${esc(a.ruleTitle)}</div>
+        <div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text-tertiary);margin-top:2px">MITRE: ${a.technique}</div></div>
+      </div>`).join("")}
+      <p style="font-size:11px;color:var(--text-tertiary);margin:8px 0 0">This created a real incident — check the queue on the left.</p>
+    </div></div>`;
+  }
+}
+
+/* ---------- attack graph (hand-built SVG, swimlane layout) ---------- */
+function graphViewHTML(inc) {
+  const sortedAlerts = [...inc.alerts].sort((a, b) => new Date(a.event.timestamp) - new Date(b.event.timestamp));
+  return `
+  <div style="max-width:760px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="font-size:15px;font-weight:600;margin:0">${esc(inc.title)}</h2>
+      <div style="display:flex;border:1px solid var(--border-hairline);border-radius:6px;overflow:hidden">
+        <button class="btn active" style="border-radius:0">Attack graph</button>
+        <button class="btn" style="border-radius:0" onclick="state.view='narrative';renderMain()">Narrative</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span>Attack path replay</span><span id="step-counter" style="font-family:'JetBrains Mono',monospace;font-weight:400"></span></div>
+      <svg id="graph-svg" viewBox="0 0 720 260"></svg>
+      <div class="panel-body" style="border-top:1px solid var(--border-hairline)">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+          <button class="btn primary" id="play-btn" onclick="toggleGraphPlay()">Play</button>
+          <input type="range" id="graph-slider" min="0" max="${sortedAlerts.length}" value="0" style="flex:1" oninput="setGraphStep(this.value)">
+        </div>
+        <div id="step-caption" style="font-size:12px;font-family:'JetBrains Mono',monospace;color:var(--text-tertiary);min-height:18px"></div>
+      </div>
+    </div>
+    <div class="panel"><div class="panel-head">Alert chain (${inc.alerts.length})</div><div class="panel-body">
+      ${sortedAlerts.map(a => `<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--border-hairline)">
+        ${severityBadge(a.severity)}
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:500">${esc(a.ruleTitle)}</div>
+          <div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text-tertiary);margin-top:2px">
+            ${esc(a.event.host || '')} ${a.event.user ? '· ' + esc(a.event.user) : ''} · ${fmtTime(a.event.timestamp)}</div>
+          ${a.event.command_line ? `<div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--text-secondary);margin-top:4px">${esc(a.event.command_line)}</div>` : ''}
+        </div>
+        <span style="font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--accent-cyan);background:var(--bg-panel-raised);padding:2px 6px;border-radius:4px;height:fit-content">${a.technique}</span>
+      </div>`).join("")}
+    </div></div>
+  </div>`;
+}
+
+function wireGraph(inc) {
+  state.graphStep = 0; state.graphPlaying = false;
+  drawGraph(inc);
+}
+
+function drawGraph(inc) {
+  const sortedAlerts = [...inc.alerts].sort((a, b) => new Date(a.event.timestamp) - new Date(b.event.timestamp));
+  const users = [...new Set(sortedAlerts.map(a => a.event.user).filter(Boolean))];
+  const hosts = [...new Set(sortedAlerts.map(a => a.event.host).filter(Boolean))];
+
+  const userX = i => 120 + i * (600 / Math.max(users.length, 1));
+  const hostX = i => 120 + i * (600 / Math.max(hosts.length, 1));
+  const userPos = {}; users.forEach((u, i) => userPos[u] = userX(i));
+  const hostPos = {}; hosts.forEach((h, i) => hostPos[h] = hostX(i));
+
+  let svg = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke-width="1.5" /></marker></defs>`;
+
+  users.forEach(u => { const x = userPos[u];
+    svg += `<circle cx="${x}" cy="50" r="20" fill="var(--accent-cyan-dim)" stroke="var(--accent-cyan)" stroke-width="2"/>
+    <text x="${x}" y="88" text-anchor="middle" font-size="11" font-family="JetBrains Mono,monospace" fill="var(--text-primary)">${esc(u)}</text>`;
+  });
+  hosts.forEach(h => { const x = hostPos[h];
+    svg += `<rect x="${x - 45}" y="190" width="90" height="40" rx="6" fill="var(--bg-panel-raised)" stroke="var(--border-hairline-bright)" stroke-width="2"/>
+    <text x="${x}" y="214" text-anchor="middle" font-size="11" font-weight="600" font-family="JetBrains Mono,monospace" fill="var(--text-primary)">${esc(h)}</text>`;
+  });
+
+  const visible = sortedAlerts.slice(0, state.graphStep);
+  visible.forEach((a, idx) => {
+    const ux = a.event.user ? userPos[a.event.user] : hostPos[a.event.host];
+    const hx = hostPos[a.event.host];
+    const sev = SEV_STYLE[a.severity];
+    const isLatest = idx === visible.length - 1;
+    const sameHostCount = visible.slice(0, idx).filter(v => v.event.host === a.event.host && v.event.user === a.event.user).length;
+    const curveOffset = sameHostCount * 14;
+    svg += `<path d="M${ux} 70 C${ux + curveOffset} 130, ${hx + curveOffset} 130, ${hx} 190" fill="none"
+      stroke="${sev.fg}" stroke-width="${isLatest ? 4 : 2.5}" marker-end="url(#arrow)" class="${isLatest ? 'latest-edge' : ''}" style="color:${sev.fg}"/>
+    <text x="${(ux + hx) / 2 + curveOffset}" y="128" text-anchor="middle" font-size="9" font-family="JetBrains Mono,monospace" fill="${sev.fg}">${a.technique}</text>`;
+  });
+
+  document.getElementById("graph-svg").innerHTML = svg;
+  document.getElementById("step-counter").textContent = `step ${state.graphStep} / ${sortedAlerts.length}`;
+  document.getElementById("graph-slider").value = state.graphStep;
+  document.getElementById("play-btn").textContent = state.graphPlaying ? "Pause" : (state.graphStep >= sortedAlerts.length && sortedAlerts.length > 0 ? "Replay" : "Play");
+  const cap = document.getElementById("step-caption");
+  if (visible.length > 0) {
+    const last = visible[visible.length - 1];
+    cap.textContent = `${fmtTime(last.event.timestamp)} — ${last.ruleTitle} (${last.technique})`;
+    cap.style.color = SEV_STYLE[last.severity].fg;
+  } else {
+    cap.textContent = "Scrub or press play to step through the attack chain in order.";
+    cap.style.color = "var(--text-tertiary)";
+  }
+}
+
+function setGraphStep(v) {
+  state.graphPlaying = false;
+  state.graphStep = Number(v);
+  const inc = state.incidents.find(i => i.incidentId === state.selectedId);
+  if (inc) drawGraph(inc);
+}
+
+function toggleGraphPlay() {
+  const inc = state.incidents.find(i => i.incidentId === state.selectedId);
+  if (!inc) return;
+  if (state.graphStep >= inc.alerts.length) state.graphStep = 0;
+  state.graphPlaying = !state.graphPlaying;
+  drawGraph(inc);
+  if (state.graphPlaying) stepGraphLoop();
+}
+
+function stepGraphLoop() {
+  const inc = state.incidents.find(i => i.incidentId === state.selectedId);
+  if (!inc || !state.graphPlaying) return;
+  if (state.graphStep >= inc.alerts.length) { state.graphPlaying = false; drawGraph(inc); return; }
+  setTimeout(() => {
+    if (!state.graphPlaying) return;
+    state.graphStep += 1;
+    drawGraph(inc);
+    stepGraphLoop();
+  }, 1100);
+}
+
+/* ---------- API key management (for use once hosted outside claude.ai) ---------- */
+function getApiKey() { return localStorage.getItem("sentinelx_api_key") || ""; }
+function openKeyModal() {
+  document.getElementById("api-key-input").value = getApiKey();
+  document.getElementById("key-modal").style.display = "flex";
+}
+function closeKeyModal() { document.getElementById("key-modal").style.display = "none"; }
+function saveApiKey() {
+  const val = document.getElementById("api-key-input").value.trim();
+  if (val) localStorage.setItem("sentinelx_api_key", val);
+  updateKeyStatusBtn();
+  closeKeyModal();
+}
+function clearApiKey() {
+  localStorage.removeItem("sentinelx_api_key");
+  document.getElementById("api-key-input").value = "";
+  updateKeyStatusBtn();
+}
+function updateKeyStatusBtn() {
+  const btn = document.getElementById("key-status-btn");
+  const key = getApiKey();
+  btn.textContent = key ? "API key: set" : "API key: not set";
+  btn.classList.toggle("primary", !!key);
+}
+
+/* ---------- narrative / AI analyst view ---------- */
+function narrativeViewHTML(inc) {
+  return `
+  <div style="max-width:640px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="font-size:15px;font-weight:600;margin:0">${esc(inc.title)}</h2>
+      <div style="display:flex;border:1px solid var(--border-hairline);border-radius:6px;overflow:hidden">
+        <button class="btn" style="border-radius:0" onclick="state.view='graph';renderMain()">Attack graph</button>
+        <button class="btn active" style="border-radius:0">Narrative</button>
+      </div>
+    </div>
+    <div class="panel"><div class="panel-head"><span>AI analyst</span>
+      ${!inc.aiNarrative ? `<button class="btn primary" id="analyze-btn" onclick="runAiAnalysis('${inc.incidentId}')">Run analysis</button>` : ''}
+    </div>
+    <div class="panel-body" id="ai-panel-body">
+      ${inc.aiNarrative ? aiResultHTML(inc.aiNarrative) : `<p style="font-size:13px;color:var(--text-tertiary);line-height:1.6;margin:0">
+        No narrative generated yet. Click "Run analysis" — this calls Claude directly, no API key needed here.</p>`}
+    </div></div>
+  </div>`;
+}
+
+function aiResultHTML(r) {
+  return `
+    <p style="font-size:13px;line-height:1.7;margin:0 0 12px">${esc(r.narrative)}</p>
+    ${r.root_cause_hypothesis ? `<div style="margin-bottom:12px">
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-secondary);margin-bottom:4px">
+        Root cause hypothesis <span style="font-family:'JetBrains Mono',monospace;text-transform:none;color:var(--text-tertiary);font-weight:400">(confidence: ${esc(r.confidence || '')})</span></div>
+      <p style="font-size:13px;line-height:1.6;margin:0">${esc(r.root_cause_hypothesis)}</p></div>` : ''}
+    ${r.containment_steps && r.containment_steps.length ? `<div style="margin-bottom:12px">
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;color:var(--text-secondary);margin-bottom:6px">Recommended containment</div>
+      ${r.containment_steps.map((s, i) => `<div style="font-size:13px;line-height:1.6;display:flex;gap:8px;margin-bottom:4px">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent-cyan);margin-top:2px">${String(i + 1).padStart(2, '0')}</span>${esc(s)}</div>`).join('')}
+      </div>` : ''}
+    ${r.false_positive_consideration ? `<div style="font-size:12px;line-height:1.6;border:1px solid var(--border-hairline);border-radius:6px;padding:10px;color:var(--text-tertiary)">
+      <b style="color:var(--text-secondary)">False-positive consideration: </b>${esc(r.false_positive_consideration)}</div>` : ''}`;
+}
+
+async function runAiAnalysis(incidentId) {
+  const inc = state.incidents.find(i => i.incidentId === incidentId);
+  if (!inc) return;
+  const btn = document.getElementById("analyze-btn");
+  if (btn) { btn.textContent = "Analyzing…"; btn.disabled = true; }
+
+  const payload = {
+    incident_title: inc.title, hosts_involved: inc.hosts, users_involved: inc.users, mitre_techniques: inc.techniques,
+    alert_chain: inc.alerts.map((a, i) => ({
+      order: i + 1, rule_title: a.ruleTitle, severity: a.severity, mitre_technique: a.technique,
+      host: a.event.host, user: a.event.user, process_name: a.event.process_name,
+      command_line: a.event.command_line, timestamp: a.event.timestamp,
+    })),
+  };
+
+  const systemPrompt = `You are a senior SOC (Security Operations Center) analyst performing triage on a correlated security incident. You will be given a JSON description of an incident: a sequence of detection alerts, the MITRE ATT&CK techniques involved, and the hosts/users touched.
+
+Respond with ONLY a JSON object (no markdown fences, no preamble) with exactly these keys:
+{"narrative": "2-4 sentence plain-language account of what likely happened, in order", "root_cause_hypothesis": "1-2 sentence best-guess root cause", "confidence": "low|medium|high", "containment_steps": ["specific, actionable step", "..."], "false_positive_consideration": "1 sentence noting what would make this a false positive, if anything"}
+
+Be concise and concrete. Reference specific hosts, users, and technique IDs from the input rather than speaking in generalities.`;
+
+  try {
+    const apiKey = getApiKey();
+    const headers = { "Content-Type": "application/json" };
+    // WHY this conditional: inside claude.ai's artifact sandbox, calls to
+    // api.anthropic.com are transparently authenticated — no key needed,
+    // which is what makes the artifact work here with zero setup. Once
+    // this file is hosted elsewhere (GitHub Pages, Netlify, etc.), that
+    // sandbox proxy doesn't exist, so the request needs a real key and
+    // Anthropic's documented CORS opt-in header for direct browser calls.
+    if (apiKey) {
+      headers["x-api-key"] = apiKey;
+      headers["anthropic-version"] = "2023-06-01";
+      headers["anthropic-dangerous-direct-browser-access"] = "true";
+    }
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: [{ role: "user", content: JSON.stringify(payload, null, 2) }],
+      }),
+    });
+    const data = await response.json();
+    if (data.type === "error") {
+      throw new Error(
+        (data.error && data.error.message) ||
+        "Request failed. If this page is hosted outside claude.ai, click \"API key: not set\" above and add your own Anthropic API key."
+      );
+    }
+    let text = (data.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+    text = text.trim().replace(/^```json/, "").replace(/^```/, "").replace(/```$/, "").trim();
+    const result = JSON.parse(text);
+    inc.aiNarrative = result;
+    if (state.view === "narrative") renderMain();
+  } catch (e) {
+    document.getElementById("ai-panel-body").innerHTML = `<p style="font-size:13px;color:var(--sev-critical);line-height:1.6">
+      Analysis failed: ${esc(e.message || String(e))}</p>`;
+  }
+}
+
+/* ---------- scenario loading ---------- */
+async function loadScenario(which) {
+  state.ingesting = true;
+  const data = which === 1 ? SCENARIO_1 : SCENARIO_2;
+  const { incident } = ingest(data);
+  state.ingesting = false;
+  renderQueue(); renderHeatmap();
+  if (incident) { state.selectedId = incident.incidentId; state.view = "graph"; renderMain(); renderQueue(); }
+}
+
+function selectIncident(id) {
+  state.selectedId = id;
+  if (state.view === "tester") state.view = "graph";
+  renderMain(); renderQueue();
+}
+
+/* ---------- shell ---------- */
+document.getElementById("root").innerHTML = `
+  <div class="header">
+    <div class="brand"><div class="dot"></div><h1>SentinelX</h1><span class="tag">Live SOC console</span></div>
+    <div class="nav-btns">
+      <button class="btn" onclick="openKeyModal()" id="key-status-btn">API key: not set</button>
+      <button class="btn active" id="tester-btn" onclick="state.view='tester';renderMain();updateNavActive()">Test your own log</button>
+      <button class="btn primary" onclick="loadScenario(1)">Scenario 1: Credential theft</button>
+      <button class="btn primary" onclick="loadScenario(2)">Scenario 2: Persistence + exfil</button>
+    </div>
+  </div>
+  <div id="key-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:50;align-items:center;justify-content:center">
+    <div class="panel" style="width:420px;margin:0">
+      <div class="panel-head"><span>Anthropic API key</span>
+        <button class="btn" onclick="closeKeyModal()">Close</button></div>
+      <div class="panel-body">
+        <p style="font-size:12px;line-height:1.6;color:var(--text-secondary);margin:0 0 10px">
+          Needed only for "Run analysis" (the AI narrative). Everything else on this page works with no key.
+          Your key is stored only in this browser's local storage and sent directly to Anthropic — never through any server of mine.
+          Get one at <a href="https://console.anthropic.com" target="_blank" style="color:var(--accent-cyan)">console.anthropic.com</a> (usage is billed by Anthropic, not free beyond initial trial credit).
+        </p>
+        <div class="field" style="margin-bottom:10px"><label>API key</label>
+          <input id="api-key-input" type="password" placeholder="sk-ant-..."></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn primary" onclick="saveApiKey()">Save key</button>
+          <button class="btn" onclick="clearApiKey()">Clear key</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="body">
+    <div class="sidebar">
+      <div class="sidebar-head"><span class="label">Incident queue</span><span class="count" id="queue-count">0</span></div>
+      <div class="queue" id="queue"></div>
+    </div>
+    <div class="main" id="main"></div>
+    <div class="sidebar" style="width:260px;border-right:none;border-left:1px solid var(--border-hairline);padding:14px">
+      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-secondary);margin-bottom:10px">
+        ATT&CK coverage — session</div>
+      <div id="heatmap" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div>
+    </div>
+  </div>`;
+
+function updateNavActive() {
+  document.getElementById("tester-btn").classList.toggle("active", state.view === "tester");
+}
+
+renderQueue(); renderHeatmap(); renderMain(); updateNavActive(); updateKeyStatusBtn();
+</script>
+</body>
+</html>
